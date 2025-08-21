@@ -10,22 +10,19 @@ import com.example.task.taskApp.model.enums.Priority;
 import com.example.task.taskApp.model.enums.SortType;
 import com.example.task.taskApp.model.enums.Status;
 import com.example.task.taskApp.model.request.TaskDateRange;
-import com.example.task.taskApp.model.request.TaskHistoryRequest;
-import com.example.task.taskApp.model.response.TaskResponse;
 import com.example.task.taskApp.model.request.TaskRequest;
+import com.example.task.taskApp.model.response.TaskResponse;
+import com.example.task.taskApp.repository.TaskHistoryRepository;
 import com.example.task.taskApp.repository.TaskRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.*;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.w3c.dom.DOMException;
-import org.w3c.dom.Text;
 
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 
 @Service
@@ -34,7 +31,7 @@ public class TaskService {
 
     private final TaskResponseMapper taskResponseMapper;
 
-    private final TaskHistoryService taskHistoryService;
+    private final TaskHistoryRepository taskHistoryRepository;
 
     private final TaskRepository taskRepository;
 
@@ -42,34 +39,32 @@ public class TaskService {
 
     public TaskResponse createTask(TaskRequest taskRequest) throws JsonProcessingException {
         Task task = TaskHelper.fromTaskRequest(taskRequest);
-        TaskHistoryRequest taskHistoryRequest = new TaskHistoryRequest();
         taskRepository.save(task);
-        taskHistoryRequest.setTaskID(task.getId());
-        taskHistoryRequest.setTaskAction(Action.ASSIGNED);
-        taskHistoryRequest.setTimestamp(LocalDateTime.now());
-        taskHistoryRequest.setTaskOldValue(objectMapper.writeValueAsString(task));
-        taskHistoryService.updateTaskHistory(taskHistoryRequest);
+        addTaskHistory(task.getId(), Action.CREATED, null, task);
 
-//        return taskResponseMapper.fromTask(task);
         return TaskHelper.fromTask(task);
     }
 
     public TaskResponse updateTask(Long id, TaskRequest taskRequest) throws TaskNotFoundException, JsonProcessingException {
 
-        Task task =taskRepository.findById(id).orElseThrow(() -> new TaskNotFoundException("Task with id "+ id +" not found"));
-        TaskHistoryRequest taskHistoryRequest = new TaskHistoryRequest();
-        taskHistoryRequest.setTaskOldValue(objectMapper.writeValueAsString(task));
-        TaskHelper.updateFromTaskRequest(taskRequest,task);
-        taskResponseMapper.updateTaskFromRequest(taskRequest,task);
-        taskRepository.save(task);
-        taskHistoryRequest.setTaskID(task.getId());
-        taskHistoryRequest.setTimestamp(LocalDateTime.now());
-        taskHistoryRequest.setTaskAction(Action.STATUS_CHANGED);
-        taskHistoryRequest.setTaskNewValue(objectMapper.writeValueAsString(task));
-        taskHistoryService.updateTaskHistory(taskHistoryRequest);
+        Task oldTask = taskRepository.findById(id).orElseThrow(() -> new TaskNotFoundException("Task with id " + id + " not found"));
+        Task newTask = objectMapper.readValue(objectMapper.writeValueAsString(oldTask), Task.class);
+        taskResponseMapper.updateTaskFromRequest(taskRequest, newTask);
+        taskRepository.save(newTask);
+        addTaskHistory(id, Action.UPDATED, oldTask, newTask);
 
+        return TaskHelper.fromTask(newTask);
 
-        return TaskHelper.fromTask(task);
+    }
+
+    public void addTaskHistory(Long id, Action action, Task oldTask, Task newTask) throws JsonProcessingException {
+        TaskHistory taskHistory = new TaskHistory();
+
+        taskHistory.setTaskAction(action);
+        taskHistory.setTaskId(id);
+        taskHistory.setTaskOldValue(objectMapper.writeValueAsString(oldTask));
+        taskHistory.setTaskNewValue(objectMapper.writeValueAsString(newTask));
+        taskHistoryRepository.save(taskHistory);
     }
 
     public List<TaskResponse> createMultipleTasks(List<Task> tasks) {
@@ -77,15 +72,15 @@ public class TaskService {
     }
 
     public List<TaskResponse> findAllByTaskStartDateBetween(TaskDateRange taskDateRange) {
-        return taskResponseMapper.fromTaskList(taskRepository.findAllByTaskStartDateBetween(taskDateRange.getTaskFromDate(),taskDateRange.getTaskToDate()));
+        return taskResponseMapper.fromTaskList(taskRepository.findAllByTaskStartDateBetween(taskDateRange.getTaskFromDate(), taskDateRange.getTaskToDate()));
     }
 
-    public List<TaskResponse> findAllByTaskStatusIn(List<Status> statusList){
+    public List<TaskResponse> findAllByTaskStatusIn(List<Status> statusList) {
         return taskResponseMapper.fromTaskList(taskRepository.findAllByTaskStatusIn(statusList));
     }
 
     public List<TaskResponse> findAllByOrderByTaskStartDate(SortType sortType) {
-        if(SortType.ASC.equals(sortType)){
+        if (SortType.ASC.equals(sortType)) {
             return taskResponseMapper.fromTaskList(taskRepository.findAllByOrderByTaskStartDateAsc());
         }
         return taskResponseMapper.fromTaskList(taskRepository.findAllByOrderByTaskStartDateDesc());
@@ -99,7 +94,7 @@ public class TaskService {
         LocalDateTime currentDate = LocalDateTime.now();
         LocalDateTime nextDate = currentDate.plusDays(days);
 
-        List<Task> taskList = taskRepository.findAllByTaskEndDateBetween(currentDate,nextDate);
+        List<Task> taskList = taskRepository.findAllByTaskEndDateBetween(currentDate, nextDate);
         return taskResponseMapper.fromTaskList(taskList);
     }
 
@@ -108,7 +103,7 @@ public class TaskService {
     }
 
     public TaskResponse getTask(Long id) throws TaskNotFoundException {
-        return taskResponseMapper.fromTask(taskRepository.findById(id).orElseThrow(()-> new TaskNotFoundException("Task with id "+ id +" not found")));
+        return taskResponseMapper.fromTask(taskRepository.findById(id).orElseThrow(() -> new TaskNotFoundException("Task with id " + id + " not found")));
     }
 
     public List<TaskResponse> getAllTasks() {
@@ -118,9 +113,9 @@ public class TaskService {
     public List<TaskResponse> findAllByRemainingDays() {
         List<Task> tasks = taskRepository.findAll();
         List<TaskResponse> taskResponses = new ArrayList<>();
-        for(Task task:tasks){
+        for (Task task : tasks) {
             TaskResponse taskResponse = TaskHelper.fromTask(task);
-            taskResponse.setTaskRemainingDays(ChronoUnit.DAYS.between(task.getTaskStartDate(),task.getTaskEndDate()));
+            taskResponse.setTaskRemainingDays(ChronoUnit.DAYS.between(task.getTaskStartDate(), task.getTaskEndDate()));
             taskResponses.add(taskResponse);
         }
         return taskResponses;

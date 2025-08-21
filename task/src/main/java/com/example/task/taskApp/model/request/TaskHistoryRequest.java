@@ -2,6 +2,7 @@ package com.example.task.taskApp.model.request;
 
 import com.example.task.taskApp.model.enums.Action;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import jakarta.persistence.Column;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import lombok.*;
@@ -17,19 +18,15 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 @NoArgsConstructor
 public class TaskHistoryRequest {
-    private Long id;
 
     private Long taskID;
 
     @Enumerated(EnumType.STRING)
     private Action taskAction;
 
-    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss")
-    private LocalDateTime timestamp;
+    @Column(columnDefinition = "TEXT")
+    private String taskOldValue;
 
-//    private Text taskOldValue;
-        private String taskOldValue;
-
-//    private Text taskNewValue;
+    @Column(columnDefinition = "TEXT")
     private String taskNewValue;
 }
