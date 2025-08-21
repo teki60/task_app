@@ -59,4 +59,21 @@ public class Task {
     protected void onUpdate(){
         taskUpdatedOn = LocalDateTime.now();
     }
+
+    public static Task clone(Task task){
+        Task copy = new Task();
+        copy.setId(task.id);
+        copy.setTaskTitle(task.taskTitle);
+        copy.setTaskDescription(task.taskDescription);
+        copy.setTaskStatus(task.taskStatus);
+        copy.setTaskPriority(task.taskPriority);
+        copy.setTaskStartDate(task.taskStartDate);
+        copy.setTaskEndDate(task.taskEndDate);
+        copy.setTaskCreatedOn(task.taskCreatedOn);
+        copy.setTaskUpdatedOn(task.taskUpdatedOn);
+        return copy;
+    }
+
 }
+
+
